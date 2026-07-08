@@ -1,13 +1,10 @@
 name: Wrong-Entity Auth Gate PoC
-
 on:
   issue_comment:
     types: [created, edited]
-
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
-
 jobs:
   gated-job:
     if: >
@@ -28,3 +25,25 @@ jobs:
           echo "comment.author_association=${{ github.event.comment.author_association }}"
           echo "comment.user.login=${{ github.event.comment.user.login }}"
           echo "issue.user.login=${{ github.event.issue.user.login }}"
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout the PR's own branch (mirrors real target's `gh pr checkout` step)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr checkout ${{ github.event.issue.number }}
+
+      - name: Simulate the snapshot-update write-back (mirrors real target's commit step)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.email "poc-bot@users.noreply.github.com"
+          git config user.name "wrong-entity-poc-bot"
+          echo "unauthorized-write triggered-by=${{ github.event.comment.user.login }} pr-opener=${{ github.event.issue.user.login }} at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > UNAUTHORIZED_WRITE_POC.txt
+          git add UNAUTHORIZED_WRITE_POC.txt
+          git commit -m "PoC: unauthorized write via wrong-entity auth bypass (triggered by ${{ github.event.comment.user.login }}, who has no relationship to this repo)"
+          git push
+          echo "COMMITTED_SHA=$(git rev-parse HEAD)"
